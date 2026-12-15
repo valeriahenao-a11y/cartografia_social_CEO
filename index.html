@@ -2317,37 +2317,36 @@
                 throw new Error(`Faltan columnas de dependencia para: ${missingColumns.join(', ')}.`);
             }
 
+            const influenceColumnIndex = headerRow.length - 1;
+            let dependenceRow = null;
+            for (let r = jsonSheet.length - 1; r >= actorHeaderRowIdx + 1; r--) {
+                const row = jsonSheet[r];
+                if (!row) continue;
+                const rowLabel = row.slice(0, 3)
+                    .map(normalizeActorName)
+                    .find(value => ['di', 'd.i', 'dependencia'].includes(value));
+                if (rowLabel) {
+                    dependenceRow = row;
+                    break;
+                }
+            }
+
             let extractedData = [];
             rowActors.forEach((rActor, idx) => {
                 const matchingColumn = rActor.matchingColumn;
-                let influenceSum = 0;
-                colActors.forEach(cActor => {
-                    if (matchingColumn && cActor.index === matchingColumn.index) return;
-                    const val = rActor.rowData[cActor.index];
-                    const numVal = parseFloat(val);
-                    if (!isNaN(numVal)) {
-                        influenceSum += numVal;
-                    }
-                });
+                const influenceValue = rActor.rowData[influenceColumnIndex];
+                const influence = Number.parseFloat(influenceValue);
 
-                let dependenceSum = 0;
-
-                if (matchingColumn) {
-                    rowActors.forEach(rOther => {
-                        if (rOther.rowIndex === rActor.rowIndex) return;
-                        const val = rOther.rowData[matchingColumn.index];
-                        const numVal = parseFloat(val);
-                        if (!isNaN(numVal)) {
-                            dependenceSum += numVal;
-                        }
-                    });
-                }
+                const dependenceValue = dependenceRow
+                    ? dependenceRow[matchingColumn.index]
+                    : null;
+                const dependence = Number.parseFloat(dependenceValue);
 
                 extractedData.push({
                     id: idx + 1,
                     name: rActor.name,
-                    dependence: dependenceSum,
-                    influence: influenceSum
+                    dependence: Number.isFinite(dependence) ? dependence : 0,
+                    influence: Number.isFinite(influence) ? influence : 0
                 });
             });
 
