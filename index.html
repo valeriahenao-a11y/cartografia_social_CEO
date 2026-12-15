@@ -2332,11 +2332,20 @@
                     return ['ii', 'i', 'influencia', 'influencia total', 'total influencia'].includes(name);
                 });
 
-            return actors.map(actor => {
-                const matchingColumn = actorColumns.find(column =>
-                    column.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase() ===
-                    actor.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase()
+            const matchingColumnOccurrences = new Map();
+            return actors.map((actor, actorIndex) => {
+                const actorNameKey = actor.name.normalize('NFD')
+                    .replace(/[\u0300-\u036f]/g, '')
+                    .toLocaleLowerCase();
+                const matchingColumns = actorColumns.filter(column =>
+                    column.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase() === actorNameKey
                 );
+                const occurrence = matchingColumnOccurrences.get(actorNameKey) || 0;
+                matchingColumnOccurrences.set(actorNameKey, occurrence + 1);
+                const matchingColumn = matchingColumns[occurrence]
+                    || matchingColumns[0]
+                    || actorColumns[actorIndex]
+                    || null;
 
                 const influenceValue = influenceColumn
                     ? actor.row[influenceColumn.index]
@@ -2345,8 +2354,24 @@
                     ? dependenceRow[matchingColumn.index]
                     : null;
 
-                const influence = Number.parseFloat(influenceValue);
-                const dependence = Number.parseFloat(dependenceValue);
+                let influence = Number.parseFloat(influenceValue);
+                let dependence = Number.parseFloat(dependenceValue);
+
+                if (!Number.isFinite(influence)) {
+                    influence = actorColumns.reduce((sum, column) => {
+                        if (matchingColumn && column.index === matchingColumn.index) return sum;
+                        const value = Number.parseFloat(actor.row[column.index]);
+                        return sum + (Number.isFinite(value) ? value : 0);
+                    }, 0);
+                }
+
+                if (!Number.isFinite(dependence) && matchingColumn) {
+                    dependence = actors.reduce((sum, otherActor) => {
+                        if (otherActor.name === actor.name && otherActor.row === actor.row) return sum;
+                        const value = Number.parseFloat(otherActor.row[matchingColumn.index]);
+                        return sum + (Number.isFinite(value) ? value : 0);
+                    }, 0);
+                }
 
                 return {
                     id: actor.id,
