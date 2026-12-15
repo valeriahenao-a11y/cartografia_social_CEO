@@ -2343,11 +2343,30 @@
                     : null;
                 const dependence = Number.parseFloat(dependenceValue);
 
+                let finalInfluence = Number.isFinite(influence) ? influence : null;
+                let finalDependence = Number.isFinite(dependence) ? dependence : null;
+
+                if (finalInfluence === null) {
+                    finalInfluence = colActors.reduce((sum, column) => {
+                        if (matchingColumn && column.index === matchingColumn.index) return sum;
+                        const value = Number.parseFloat(rActor.rowData[column.index]);
+                        return sum + (Number.isFinite(value) ? value : 0);
+                    }, 0);
+                }
+
+                if (finalDependence === null) {
+                    finalDependence = rowActors.reduce((sum, otherActor) => {
+                        if (otherActor.rowIndex === rActor.rowIndex) return sum;
+                        const value = Number.parseFloat(otherActor.rowData[matchingColumn.index]);
+                        return sum + (Number.isFinite(value) ? value : 0);
+                    }, 0);
+                }
+
                 extractedData.push({
                     id: idx + 1,
                     name: rActor.name,
-                    dependence: Number.isFinite(dependence) ? dependence : 0,
-                    influence: Number.isFinite(influence) ? influence : 0
+                    dependence: finalDependence,
+                    influence: finalInfluence
                 });
             });
 
