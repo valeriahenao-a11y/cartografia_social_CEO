@@ -936,7 +936,13 @@
                 
                 if (parsedData && parsedData.length > 0) {
                     loadActorsData(parsedData);
-                    showNotification('Datos Sincronizados', `Se importaron ${parsedData.length} actores exitosamente.`, 'success');
+                    const syncTime = new Date().toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                    const badge = document.getElementById('activeCorridorBadge');
+                    if (badge) {
+                        badge.textContent = `Corredor: ${corridorName} · Actualizado ${syncTime}`;
+                        badge.title = 'Última consulta a Google Drive';
+                    }
+                    showNotification('Datos Sincronizados', `Se importaron ${parsedData.length} actores exitosamente. Última actualización: ${syncTime}.`, 'success');
                 } else {
                     throw new Error('Matriz vacía o formato inválido.');
                 }
@@ -2267,11 +2273,27 @@
                 }
             }
 
-            const actorColumnByName = new Map(
-                colActors.map(column => [column.name.toLocaleLowerCase(), column])
-            );
+            const normalizeActorName = value =>
+                String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLocaleLowerCase();
+
+            const headerIndexesByName = new Map();
+            colActors.forEach(column => {
+                const key = normalizeActorName(column.name);
+                if (!headerIndexesByName.has(key)) headerIndexesByName.set(key, []);
+                headerIndexesByName.get(key).push(column);
+            });
+
+            const rowNameOccurrences = new Map();
+            rowActors.forEach(actor => {
+                const key = normalizeActorName(actor.name);
+                const occurrence = rowNameOccurrences.get(key) || 0;
+                rowNameOccurrences.set(key, occurrence + 1);
+                const matchingColumns = headerIndexesByName.get(key) || [];
+                actor.matchingColumn = matchingColumns[occurrence] || matchingColumns[0] || null;
+            });
+
             const missingColumns = rowActors
-                .filter(actor => !actorColumnByName.has(actor.name.toLocaleLowerCase()))
+                .filter(actor => !actor.matchingColumn)
                 .map(actor => actor.name);
             if (missingColumns.length) {
                 throw new Error(`Faltan columnas de dependencia para: ${missingColumns.join(', ')}.`);
@@ -2279,7 +2301,7 @@
 
             let extractedData = [];
             rowActors.forEach((rActor, idx) => {
-                const matchingColumn = actorColumnByName.get(rActor.name.toLocaleLowerCase());
+                const matchingColumn = rActor.matchingColumn;
                 let influenceSum = 0;
                 colActors.forEach(cActor => {
                     if (matchingColumn && cActor.index === matchingColumn.index) return;
