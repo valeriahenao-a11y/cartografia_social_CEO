@@ -916,7 +916,9 @@
             try {
                 showNotification('Conectando...', `Extrayendo datos de Drive para ${corridorName}`, 'info');
                 
-                const response = await fetch(`${SCRIPT_URL}?id=${fileId}`);
+                const response = await fetch(`${SCRIPT_URL}?id=${encodeURIComponent(fileId)}&_=${Date.now()}`, {
+                    cache: 'no-store'
+                });
                 if (!response.ok) {
                     throw new Error(`Error de red HTTP: ${response.status}`);
                 }
@@ -1041,6 +1043,18 @@
             clearChartData('Selecciona un Corredor Sostenible para extraer y visualizar la matriz de actores.');
             showNotification('Reiniciado', 'Se ha restablecido la vista inicial.', 'info');
         }
+
+        setInterval(() => {
+            if (selectedCorridor) {
+                fetchAndProcessExcel(selectedCorridor);
+            }
+        }, 60000);
+
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden && selectedCorridor) {
+                fetchAndProcessExcel(selectedCorridor);
+            }
+        });
 
         function getQuadrantThresholds(actors = currentActorsData) {
             const maxDependence = actors.reduce((maximum, actor) =>
@@ -2494,4 +2508,4 @@
         }
     </script>
 </body>
-</html>v
+</html>
