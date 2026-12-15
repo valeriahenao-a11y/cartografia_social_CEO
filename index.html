@@ -2294,30 +2294,10 @@
                 }
             }
 
-            const headerIndexesByName = new Map();
-            colActors.forEach(column => {
-                const key = normalizeActorName(column.name);
-                if (!headerIndexesByName.has(key)) headerIndexesByName.set(key, []);
-                headerIndexesByName.get(key).push(column);
-            });
-
-            const rowNameOccurrences = new Map();
-            rowActors.forEach(actor => {
-                const key = normalizeActorName(actor.name);
-                const occurrence = rowNameOccurrences.get(key) || 0;
-                rowNameOccurrences.set(key, occurrence + 1);
-                const matchingColumns = headerIndexesByName.get(key) || [];
-                actor.matchingColumn = matchingColumns[occurrence] || matchingColumns[0] || null;
-            });
-
-            const missingColumns = rowActors
-                .filter(actor => !actor.matchingColumn)
-                .map(actor => actor.name);
-            if (missingColumns.length) {
-                throw new Error(`Faltan columnas de dependencia para: ${missingColumns.join(', ')}.`);
-            }
-
-            const influenceColumnIndex = headerRow.length - 1;
+            const influenceHeader = String(headerRow[headerRow.length - 1] || '').trim();
+            const influenceHeaderKey = normalizeActorName(influenceHeader);
+            const hasInfluenceColumn = ['ii', 'i', 'influencia', 'influence', 'total influencia', 'influencia total'].includes(influenceHeaderKey);
+            const influenceColumnIndex = hasInfluenceColumn ? headerRow.length - 1 : -1;
             let dependenceRow = null;
             for (let r = jsonSheet.length - 1; r >= actorHeaderRowIdx + 1; r--) {
                 const row = jsonSheet[r];
@@ -2331,10 +2311,31 @@
                 }
             }
 
+            const normalizeRowName = actorName => normalizeActorName(actorName);
+            rowActors.forEach((actor, index) => {
+                if (colActors[index]) {
+                    actor.matchingColumn = colActors[index];
+                } else {
+                    const key = normalizeRowName(actor.name);
+                    actor.matchingColumn = colActors.find(column =>
+                        normalizeRowName(column.name) === key
+                    ) || null;
+                }
+            });
+
+            const missingColumns = rowActors
+                .filter(actor => !actor.matchingColumn)
+                .map(actor => actor.name);
+            if (missingColumns.length) {
+                throw new Error(`Faltan columnas de dependencia para: ${missingColumns.join(', ')}.`);
+            }
+
             let extractedData = [];
             rowActors.forEach((rActor, idx) => {
                 const matchingColumn = rActor.matchingColumn;
-                const influenceValue = rActor.rowData[influenceColumnIndex];
+                const influenceValue = influenceColumnIndex >= 0
+                    ? rActor.rowData[influenceColumnIndex]
+                    : null;
                 const influence = Number.parseFloat(influenceValue);
 
                 const dependenceValue = dependenceRow
