@@ -89,12 +89,14 @@
             transition: border-color 0.15s ease, box-shadow 0.15s ease;
         }
         #mactorLabelLayer .actor-label {
-            max-width: 190px;
+            width: max-content;
+            max-width: 260px;
             padding: 5px 9px 5px 11px;
             border: 1px solid rgba(203, 213, 225, 0.9);
             border-left-width: 4px;
             border-radius: 8px;
             box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+            white-space: nowrap;
         }
         #mactorLabelLayer .actor-label:hover {
             border-color: #0284C7;
@@ -1528,10 +1530,8 @@
                 const label = document.createElement('div');
                 label.className = 'actor-label';
                 label.style.borderLeftColor = group.style.stroke;
-                label.style.width = group.actors.length > 1
-                    ? `${Math.min(240, Math.max(160, plotBounds.right - plotBounds.left - 16))}px`
-                    : 'max-content';
-                label.style.maxWidth = `${Math.min(260, Math.max(140, plotBounds.right - plotBounds.left - 16))}px`;
+                label.style.width = 'max-content';
+                label.style.maxWidth = '260px';
                 label.dataset.actorIds = group.actors.map(actor => actor.id).join(',');
                 label.dataset.layoutKey = `actor:${group.actors.map(actor => `${actor.id}:${actor.name}`).join('|')}@${group.actors[0].dependence}|${group.actors[0].influence}`;
                 label.title = group.actors.map(actor => actor.name).join(', ');
