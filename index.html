@@ -388,9 +388,15 @@
                     </div>
                     Selecciona el Corredor Sostenible
                 </div>
-                <span id="activeCorridorBadge" class="text-xs font-bold px-3 py-1 rounded-full bg-slate-100 text-slate-500 border border-slate-200">
-                    Ningún corredor seleccionado
-                </span>
+                <div class="flex items-center gap-2">
+                    <span id="activeCorridorBadge" class="text-xs font-bold px-3 py-1 rounded-full bg-slate-100 text-slate-500 border border-slate-200">
+                        Ningún corredor seleccionado
+                    </span>
+                    <button id="refreshCorridorBtn" type="button" onclick="refreshSelectedCorridor()" disabled title="Actualizar ahora desde Google Drive" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 text-xs font-bold hover:text-ceo-blue hover:border-ceo-blue disabled:opacity-40 disabled:cursor-not-allowed">
+                        <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                        <span>Actualizar</span>
+                    </button>
+                </div>
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -885,6 +891,8 @@
             const badge = document.getElementById('activeCorridorBadge');
             badge.textContent = `Corredor: ${corridorName}`;
             badge.className = "text-xs font-bold px-3 py-1 rounded-full bg-sky-100 text-ceo-blue border border-sky-200";
+            const refreshBtn = document.getElementById('refreshCorridorBtn');
+            if (refreshBtn) refreshBtn.disabled = false;
 
             // Resetear estilos visuales de botones
             document.querySelectorAll('.corridor-card').forEach((card) => {
@@ -901,6 +909,11 @@
             }
 
             fetchAndProcessExcel(corridorName);
+        }
+
+        function refreshSelectedCorridor() {
+            if (!selectedCorridor) return;
+            fetchAndProcessExcel(selectedCorridor);
         }
 
         async function fetchAndProcessExcel(corridorName) {
@@ -1041,6 +1054,8 @@
             const badge = document.getElementById('activeCorridorBadge');
             badge.textContent = 'Ningún corredor seleccionado';
             badge.className = "text-xs font-bold px-3 py-1 rounded-full bg-slate-100 text-slate-500 border border-slate-200";
+            const refreshBtn = document.getElementById('refreshCorridorBtn');
+            if (refreshBtn) refreshBtn.disabled = true;
 
             document.querySelectorAll('.corridor-card').forEach((card) => {
                 card.classList.remove('border-ceo-blue', 'bg-sky-50/30', 'ring-1', 'ring-ceo-blue/20');
@@ -2240,16 +2255,25 @@
 
             if (actorHeaderRowIdx === -1) actorHeaderRowIdx = 0;
             const headerRow = jsonSheet[actorHeaderRowIdx];
-            
+
+            const normalizeActorName = value =>
+                String(value || '')
+                    .normalize('NFD')
+                    .replace(/[\u0300-\u036f]/g, '')
+                    .trim()
+                    .toLocaleLowerCase();
+
+            const isExcludedName = value => {
+                const name = normalizeActorName(value);
+                return ['', 'ii', 'di', 'd.i', 'i.i', 'total', 'suma', 'totales'].includes(name);
+            };
+
             let colActors = [];
             for (let c = 0; c < headerRow.length; c++) {
                 const val = headerRow[c];
-                if (val && typeof val === 'string') {
-                    const cleanVal = val.trim();
-                    if (cleanVal !== '' && !['II', 'DI', 'TOTAL', 'SUMA', 'TOTALES'].includes(cleanVal.toUpperCase())) {
-                        colActors.push({ index: c, name: cleanVal });
-                    }
-                }
+                if (typeof val !== 'string' || isExcludedName(val)) continue;
+                const cleanVal = val.trim();
+                if (cleanVal) colActors.push({ index: c, name: cleanVal });
             }
 
             let rowActors = [];
@@ -2259,22 +2283,16 @@
 
                 let actorName = null;
                 for (let c = 0; c < 3; c++) {
-                    if (row[c] && typeof row[c] === 'string') {
-                        const candidate = row[c].trim();
-                        if (!['DI', 'II', 'TOTAL', 'SUMA', 'TOTALES'].includes(candidate.toUpperCase())) {
-                            actorName = candidate;
-                            break;
-                        }
-                    }
+                    const candidate = row[c];
+                    if (typeof candidate !== 'string' || isExcludedName(candidate)) continue;
+                    actorName = candidate.trim();
+                    break;
                 }
 
                 if (actorName) {
                     rowActors.push({ rowIndex: r, name: actorName, rowData: row });
                 }
             }
-
-            const normalizeActorName = value =>
-                String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLocaleLowerCase();
 
             const headerIndexesByName = new Map();
             colActors.forEach(column => {
