@@ -81,7 +81,8 @@
             background: rgba(255, 255, 255, 0.96);
             color: #1E293B;
             font: 12px/1.35 'Plus Jakarta Sans', sans-serif;
-            overflow-wrap: anywhere;
+            overflow-wrap: normal;
+            word-break: normal;
             pointer-events: auto;
             cursor: grab;
             user-select: none;
@@ -90,7 +91,7 @@
         }
         #mactorLabelLayer .actor-label {
             width: fit-content;
-            max-width: 190px;
+            max-width: 220px;
             padding: 5px 9px 5px 11px;
             border: 1px solid rgba(203, 213, 225, 0.9);
             border-left-width: 4px;
@@ -105,15 +106,11 @@
             z-index: 5;
         }
         #mactorLabelLayer .actor-label-name {
-            display: inline-block;
+            display: block;
             font-weight: 600;
             white-space: normal;
-        }
-        #mactorLabelLayer .actor-label-name:not(:last-child)::after {
-            content: ',\00a0';
-            color: #64748B;
-            font-weight: 400;
-            display: inline;
+            line-height: 1.25;
+            padding: 1px 0;
         }
         #mactorLabelLayer .actor-label-name:hover,
         #mactorLabelLayer .actor-label-name.is-selected {
@@ -1532,7 +1529,7 @@
                 label.className = 'actor-label';
                 label.style.borderLeftColor = group.style.stroke;
                 label.style.width = 'fit-content';
-                label.style.maxWidth = '190px';
+                label.style.maxWidth = '220px';
                 label.dataset.actorIds = group.actors.map(actor => actor.id).join(',');
                 label.dataset.layoutKey = `actor:${group.actors.map(actor => `${actor.id}:${actor.name}`).join('|')}@${group.actors[0].dependence}|${group.actors[0].influence}`;
                 label.title = group.actors.map(actor => actor.name).join(', ');
@@ -2156,10 +2153,10 @@
                         const style = getComputedStyle(name);
                         context.font = `${style.fontWeight} ${fontSize}px "Plus Jakarta Sans", sans-serif`;
                         context.fillStyle = style.color;
-                        const fullActorText = `${name.textContent}${index < names.length - 1 ? ', ' : ''}`;
+                        const fullActorText = name.textContent;
                         const actorWidth = context.measureText(fullActorText).width;
 
-                        if (textX > left + padding && textX + actorWidth > left + width - padding) {
+                        if (index > 0) {
                             textX = left + padding;
                             textY += lineHeight;
                         }
