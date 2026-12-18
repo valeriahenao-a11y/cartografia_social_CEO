@@ -892,6 +892,13 @@
             'La Hondita - San José': '2074139213'
         };
 
+        const DRIVE_FOLDER_ID = '1C_XjG4Vpgwe6P6kdzL6fWEcLxvbP4mSp';
+        const CORRIDOR_FILE_NAMES = {
+            'Garrido, Berracal, Toldas y Hojas Anchas': 'Garrido, Berracal, Toldas y Hojas Anchas',
+            'La Laja - La Playa': 'Corredor Sostenible La Laja - La Playa',
+            'La Hondita - San José': 'Corredor Sostenible La Hondita - San José'
+        };
+
         function selectCorridor(corridorName) {
             selectedCorridor = corridorName;
             
@@ -937,32 +944,55 @@
                 showNotification('Conectando...', `Extrayendo datos de Drive para ${corridorName}`, 'info');
 
                 let parsedData = [];
-                const googleSheetGid = CORRIDOR_GOOGLE_SHEET_GIDS[corridorName];
-                if (googleSheetGid) {
-                    const sheetUrl =
-                        `https://docs.google.com/spreadsheets/d/${encodeURIComponent(fileId)}/gviz/tq` +
-                        `?tqx=out:csv&gid=${encodeURIComponent(googleSheetGid)}&_=${Date.now()}`;
-                    const response = await fetch(sheetUrl, { cache: 'no-store' });
-                    if (!response.ok) {
-                        throw new Error(`Error de red HTTP: ${response.status}`);
-                    }
-                    const csvText = await response.text();
-                    parsedData = processMactorCsv(csvText);
-                } else {
-                    const response = await fetch(`${SCRIPT_URL}?id=${encodeURIComponent(fileId)}&_=${Date.now()}`, {
-                        cache: 'no-store'
-                    });
-                    if (!response.ok) {
-                        throw new Error(`Error de red HTTP: ${response.status}`);
-                    }
+                let resolvedByName = false;
 
-                    const data = await response.json();
-                    if (data.error) {
-                        throw new Error(data.error);
+                try {
+                    const fileName = CORRIDOR_FILE_NAMES[corridorName];
+                    const dynamicUrl =
+                        `${SCRIPT_URL}?name=${encodeURIComponent(fileName)}` +
+                        `&folderId=${encodeURIComponent(DRIVE_FOLDER_ID)}&_=${Date.now()}`;
+                    const dynamicResponse = await fetch(dynamicUrl, { cache: 'no-store' });
+                    if (dynamicResponse.ok) {
+                        const data = await dynamicResponse.json();
+                        if (data.error) throw new Error(data.error);
+                        if (data.base64) {
+                            const workbook = XLSX.read(data.base64, { type: 'base64' });
+                            parsedData = processMactorWorkbook(workbook);
+                            resolvedByName = true;
+                        }
                     }
+                } catch (dynamicError) {
+                    console.warn('Búsqueda dinámica no disponible; usando respaldo configurado.', dynamicError);
+                }
 
-                    const workbook = XLSX.read(data.base64, { type: 'base64' });
-                    parsedData = processMactorWorkbook(workbook);
+                if (!resolvedByName) {
+                    const googleSheetGid = CORRIDOR_GOOGLE_SHEET_GIDS[corridorName];
+                    if (googleSheetGid) {
+                        const sheetUrl =
+                            `https://docs.google.com/spreadsheets/d/${encodeURIComponent(fileId)}/gviz/tq` +
+                            `?tqx=out:csv&gid=${encodeURIComponent(googleSheetGid)}&_=${Date.now()}`;
+                        const response = await fetch(sheetUrl, { cache: 'no-store' });
+                        if (!response.ok) {
+                            throw new Error(`Error de red HTTP: ${response.status}`);
+                        }
+                        const csvText = await response.text();
+                        parsedData = processMactorCsv(csvText);
+                    } else {
+                        const response = await fetch(`${SCRIPT_URL}?id=${encodeURIComponent(fileId)}&_=${Date.now()}`, {
+                            cache: 'no-store'
+                        });
+                        if (!response.ok) {
+                            throw new Error(`Error de red HTTP: ${response.status}`);
+                        }
+
+                        const data = await response.json();
+                        if (data.error) {
+                            throw new Error(data.error);
+                        }
+
+                        const workbook = XLSX.read(data.base64, { type: 'base64' });
+                        parsedData = processMactorWorkbook(workbook);
+                    }
                 }
                 
                 if (parsedData && parsedData.length > 0) {
