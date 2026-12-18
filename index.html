@@ -91,7 +91,7 @@
         }
         #mactorLabelLayer .actor-label {
             width: fit-content;
-            max-width: 220px;
+            max-width: 190px;
             padding: 5px 9px 5px 11px;
             border: 1px solid rgba(203, 213, 225, 0.9);
             border-left-width: 4px;
@@ -1443,10 +1443,10 @@
             // Q3: Abajo de la línea horizontal media, a la izquierda de la línea vertical media
             // Q4: Abajo de la línea horizontal media, a la derecha de la línea vertical media
             const quadrantSpecs = [
-                { quadrant: 'Q1', isLeft: true, isTop: true },
-                { quadrant: 'Q2', isLeft: false, isTop: true },
-                { quadrant: 'Q3', isLeft: true, isTop: false },
-                { quadrant: 'Q4', isLeft: false, isTop: false }
+                { quadrant: 'Q1', isLeft: false, isTop: true },
+                { quadrant: 'Q2', isLeft: true, isTop: true },
+                { quadrant: 'Q3', isLeft: false, isTop: false },
+                { quadrant: 'Q4', isLeft: true, isTop: false }
             ];
 
             quadrantSpecs.forEach(spec => {
@@ -1482,10 +1482,10 @@
                         ? xMidpoint - width - centerGapX 
                         : xMidpoint + centerGapX;
 
-                    // Mantener los nombres visibles siempre en las esquinas del plano.
+                    // Mantener los nombres visibles en el borde superior interno de cada cuadrante.
                     const targetTop = spec.isTop 
                         ? plotBounds.top + 8 
-                        : plotBounds.bottom - height - 8;
+                        : yMidpoint - height - 10;
 
                     const position = clampLabelPosition(
                         targetLeft,
@@ -1498,11 +1498,6 @@
                     label.style.top = `${position.top}px`;
                 }
             });
-
-            // Las etiquetas de actores se muestran organizadamente en el índice lateral.
-            // El plano conserva únicamente los puntos y los rótulos de cuadrante para
-            // evitar superposiciones o pérdida de legibilidad.
-            return;
 
             // Ubicación y Renderizado de etiquetas de Actores con Bordes Redondeados
             const groupsByPosition = new Map();
@@ -1536,7 +1531,7 @@
                 label.className = 'actor-label';
                 label.style.borderLeftColor = group.style.stroke;
                 label.style.width = 'fit-content';
-                label.style.maxWidth = '220px';
+                label.style.maxWidth = '190px';
                 label.dataset.actorIds = group.actors.map(actor => actor.id).join(',');
                 label.dataset.layoutKey = `actor:${group.actors.map(actor => `${actor.id}:${actor.name}`).join('|')}@${group.actors[0].dependence}|${group.actors[0].influence}`;
                 label.title = group.actors.map(actor => actor.name).join(', ');
@@ -1594,8 +1589,8 @@
                 group.placementBounds = {
                     left: plotBounds.left,
                     right: plotBounds.right,
-                    top: plotBounds.top + 58,
-                    bottom: plotBounds.bottom - 58
+                    top: plotBounds.top + 12,
+                    bottom: plotBounds.bottom - 12
                 };
 
                 let targetLeft, targetTop;
@@ -1612,10 +1607,14 @@
 
                 const candidates = [];
                 const dxOffsets = isRightSide
-                    ? [0, -12, -24, -36, -48, 12]
-                    : [0, 12, 24, 36, 48, -12];
+                    ? [0, -12, -24, -36, -48, -72, -96, -120, -144, -168, -192, 12, 24]
+                    : [0, 12, 24, 36, 48, 72, 96, 120, 144, 168, 192, -12, -24];
 
-                const dyOffsets = [0, -16, 16, -32, 32, -48, 48, -64, 64, -80, 80];
+                const dyOffsets = [
+                    0, -16, 16, -32, 32, -48, 48, -64, 64, -80, 80,
+                    -96, 96, -112, 112, -128, 128, -144, 144, -160, 160,
+                    -176, 176, -192, 192
+                ];
 
                 for (const dx of dxOffsets) {
                     for (const dy of dyOffsets) {
@@ -1638,6 +1637,16 @@
                             count + (rectanglesOverlap(rect, obstacle, 4) ? 1 : 0), 0);
 
                         const distance = Math.hypot(dx, dy);
+                        const ownPointInsideLabel =
+                            rect.left <= group.anchor.x && rect.right >= group.anchor.x &&
+                            rect.top <= group.anchor.y && rect.bottom >= group.anchor.y;
+                        const otherPointCollisions = groups.reduce((count, other) => {
+                            if (other === group) return count;
+                            const pointInsideLabel =
+                                rect.left <= other.anchor.x && rect.right >= other.anchor.x &&
+                                rect.top <= other.anchor.y && rect.bottom >= other.anchor.y;
+                            return count + (pointInsideLabel ? 1 : 0);
+                        }, 0);
 
                         let sidePenalty = 0;
                         if (isRightSide && rect.right > group.anchor.x - 6) {
@@ -1646,7 +1655,14 @@
                             sidePenalty = 50000;
                         }
 
-                        const score = distance * 1.5 + labelCollisions * 100000 + quadrantCollisions * 30000 + sidePenalty;
+                        const ownPointPenalty = ownPointInsideLabel ? 180000 : 0;
+                        const score =
+                            distance * 1.5 +
+                            labelCollisions * 100000 +
+                            quadrantCollisions * 30000 +
+                            otherPointCollisions * 60000 +
+                            ownPointPenalty +
+                            sidePenalty;
 
                         candidates.push({ rect, score });
                     }
