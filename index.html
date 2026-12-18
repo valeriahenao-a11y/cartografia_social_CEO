@@ -1561,33 +1561,34 @@
 
             function getGroupPlacementBounds(group) {
                 const inset = 10;
+                const quadrantHeaderReservation = 70;
                 switch (group.quadrant) {
                     case 'Q1':
                         return {
                             left: plotBounds.left + inset,
                             right: xMidpoint - inset,
-                            top: plotBounds.top + inset,
+                            top: plotBounds.top + quadrantHeaderReservation,
                             bottom: yMidpoint - inset
                         };
                     case 'Q2':
                         return {
                             left: xMidpoint + inset,
                             right: plotBounds.right - inset,
-                            top: plotBounds.top + inset,
+                            top: plotBounds.top + quadrantHeaderReservation,
                             bottom: yMidpoint - inset
                         };
                     case 'Q3':
                         return {
                             left: plotBounds.left + inset,
                             right: xMidpoint - inset,
-                            top: yMidpoint + inset,
+                            top: yMidpoint + quadrantHeaderReservation,
                             bottom: plotBounds.bottom - inset
                         };
                     default:
                         return {
                             left: xMidpoint + inset,
                             right: plotBounds.right - inset,
-                            top: yMidpoint + inset,
+                            top: yMidpoint + quadrantHeaderReservation,
                             bottom: plotBounds.bottom - inset
                         };
                 }
