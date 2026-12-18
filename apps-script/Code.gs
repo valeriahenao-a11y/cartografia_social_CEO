@@ -21,6 +21,17 @@ function doGet(e) {
     }
 
     if (!candidates.length) {
+      const normalizedTarget = normalizeFileName(fileName);
+      const allFiles = folder.getFiles();
+      while (allFiles.hasNext()) {
+        const file = allFiles.next();
+        if (normalizeFileName(file.getName()) === normalizedTarget) {
+          candidates.push({ file: file });
+        }
+      }
+    }
+
+    if (!candidates.length) {
       return jsonResponse({ error: 'No se encontró el archivo "' + fileName + '" en la carpeta configurada.' });
     }
 
@@ -59,6 +70,16 @@ function collectCandidates(iterator, candidates) {
   while (iterator.hasNext()) {
     candidates.push({ file: iterator.next() });
   }
+}
+
+function normalizeFileName(name) {
+  return String(name || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\.(xlsx|xls)$/i, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+    .toLowerCase();
 }
 
 function jsonResponse(payload) {
