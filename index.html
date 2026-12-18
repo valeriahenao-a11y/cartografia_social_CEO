@@ -125,6 +125,7 @@
             box-shadow: 0 3px 10px rgba(15, 23, 42, 0.08);
             border: 1px solid rgba(148, 163, 184, 0.4);
             white-space: nowrap;
+            z-index: 10;
         }
         /* Badges en la intersección central del eje */
         #mactorLabelLayer .center-quadrant-badge {
@@ -1481,11 +1482,10 @@
                         ? xMidpoint - width - centerGapX 
                         : xMidpoint + centerGapX;
 
-                    // Q1 y Q2 ubicados estrictamente en el borde superior del plano (plotBounds.top)
-                    // Q3 y Q4 ubicados estrictamente debajo de la línea punteada medio horizontal (yMidpoint)
+                    // Mantener los nombres visibles siempre en las esquinas del plano.
                     const targetTop = spec.isTop 
                         ? plotBounds.top + 8 
-                        : yMidpoint + centerGapY;
+                        : plotBounds.bottom - height - 8;
 
                     const position = clampLabelPosition(
                         targetLeft,
@@ -1498,6 +1498,11 @@
                     label.style.top = `${position.top}px`;
                 }
             });
+
+            // Las etiquetas de actores se muestran organizadamente en el índice lateral.
+            // El plano conserva únicamente los puntos y los rótulos de cuadrante para
+            // evitar superposiciones o pérdida de legibilidad.
+            return;
 
             // Ubicación y Renderizado de etiquetas de Actores con Bordes Redondeados
             const groupsByPosition = new Map();
@@ -1583,36 +1588,18 @@
                     placed.push(group);
                     return;
                 }
-                group.placementBounds = plotBounds;
-
                 const isRightSide = group.anchor.x > xMidpoint;
-                const isOrigin = group.anchor.x <= xaxis._offset + 5 && group.anchor.y >= yaxis._offset + yaxis._length - 5; // Origen (0,0) en Plotly (invertido en Y pixel)
-
-                // Detección especial de actores en Q3 para replicar exactamente la imagen de Corredor 1
-                const firstActorName = group.actors[0].name.toLowerCase();
-                const isQ3Corridor1RightCol = firstActorName.includes('ie hojas anchas') || 
-                                              firstActorName.includes('asucol') || 
-                                              firstActorName.includes('socoda') || 
-                                              firstActorName.includes('escuela berracal');
+                const isOrigin = group.anchor.x <= xaxis._offset + 5 &&
+                    group.anchor.y >= yaxis._offset + yaxis._length - 5;
+                group.placementBounds = {
+                    left: plotBounds.left,
+                    right: plotBounds.right,
+                    top: plotBounds.top + 58,
+                    bottom: plotBounds.bottom - 58
+                };
 
                 let targetLeft, targetTop;
-
-                if (isQ3Corridor1RightCol) {
-                    // Columna derecha del Cuadrante III (Corredor 1): se ubica más al centro de Q3 (xMidpoint - width)
-                    targetLeft = xMidpoint - group.width - 20;
-                    
-                    if (firstActorName.includes('ie hojas anchas')) {
-                        targetTop = group.anchor.y - 10;
-                    } else if (firstActorName.includes('asucol')) {
-                        targetTop = group.anchor.y + 25;
-                    } else if (firstActorName.includes('socoda')) {
-                        targetTop = group.anchor.y + 55;
-                    } else if (firstActorName.includes('escuela berracal')) {
-                        targetTop = group.anchor.y + 115;
-                    } else {
-                        targetTop = group.anchor.y;
-                    }
-                } else if (isOrigin) {
+                if (isOrigin) {
                     targetLeft = group.anchor.x + 24;
                     targetTop = group.anchor.y - group.height - 10;
                 } else if (isRightSide) {
@@ -1624,15 +1611,11 @@
                 }
 
                 const candidates = [];
-                const dxOffsets = isQ3Corridor1RightCol
-                    ? [0, 10, -10, 20, -20]
-                    : isRightSide
-                        ? [0, -12, -24, -36, -48, 12]
-                        : [0, 12, 24, 36, 48, -12];
+                const dxOffsets = isRightSide
+                    ? [0, -12, -24, -36, -48, 12]
+                    : [0, 12, 24, 36, 48, -12];
 
-                const dyOffsets = isQ3Corridor1RightCol
-                    ? [0, 5, -5, 10, -10]
-                    : [0, -16, 16, -32, 32, -48, 48, -64, 64, -80, 80];
+                const dyOffsets = [0, -16, 16, -32, 32, -48, 48, -64, 64, -80, 80];
 
                 for (const dx of dxOffsets) {
                     for (const dy of dyOffsets) {
@@ -1657,12 +1640,10 @@
                         const distance = Math.hypot(dx, dy);
 
                         let sidePenalty = 0;
-                        if (!isQ3Corridor1RightCol) {
-                            if (isRightSide && rect.right > group.anchor.x - 6) {
-                                sidePenalty = 50000;
-                            } else if (!isRightSide && !isOrigin && rect.left < group.anchor.x + 6) {
-                                sidePenalty = 50000;
-                            }
+                        if (isRightSide && rect.right > group.anchor.x - 6) {
+                            sidePenalty = 50000;
+                        } else if (!isRightSide && !isOrigin && rect.left < group.anchor.x + 6) {
+                            sidePenalty = 50000;
                         }
 
                         const score = distance * 1.5 + labelCollisions * 100000 + quadrantCollisions * 30000 + sidePenalty;
