@@ -2379,7 +2379,12 @@
                 throw new Error('La pestaña seleccionada no tiene una fila de encabezados válida.');
             }
 
-            const influenceColumnIndex = headerRow.length - 1;
+            const normalizeAxisLabel = value => normalizeName(value)
+                .replace(/[\s._-]+/g, '');
+            let influenceColumnIndex = headerRow.findIndex(value =>
+                ['ii', 'i.i'].includes(normalizeAxisLabel(value))
+            );
+            if (influenceColumnIndex === -1) influenceColumnIndex = headerRow.length - 1;
             let dependenceRowIndex = -1;
             for (let r = rows.length - 1; r > headerRowIndex; r--) {
                 const labels = rows[r].slice(0, 3).map(normalizeName);
@@ -2522,7 +2527,10 @@
                 }
             }
 
-            const influenceColumnIndex = headerRow.length - 1;
+            let influenceColumnIndex = headerRow.findIndex(value =>
+                ['ii', 'i.i'].includes(normalizeActorName(value).replace(/[\s._-]+/g, ''))
+            );
+            if (influenceColumnIndex === -1) influenceColumnIndex = headerRow.length - 1;
             let dependenceRow = null;
             for (let r = jsonSheet.length - 1; r >= actorHeaderRowIdx + 1; r--) {
                 const row = jsonSheet[r];
