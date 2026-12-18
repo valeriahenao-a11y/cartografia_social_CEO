@@ -1240,8 +1240,28 @@
                 drag.label.offsetHeight,
                 bounds
             );
-            drag.label.style.left = `${next.left}px`;
-            drag.label.style.top = `${next.top}px`;
+            const nextRect = {
+                left: next.left - 8,
+                top: next.top - 8,
+                right: next.left + drag.label.offsetWidth + 8,
+                bottom: next.top + drag.label.offsetHeight + 8
+            };
+            const overlapsQuadrantName = Array.from(labelLayer.querySelectorAll('.quadrant-label'))
+                .some(quadrantLabel => {
+                    const obstacleRect = quadrantLabel.getBoundingClientRect();
+                    const layerRect = labelLayer.getBoundingClientRect();
+                    const obstacle = {
+                        left: obstacleRect.left - layerRect.left,
+                        top: obstacleRect.top - layerRect.top,
+                        right: obstacleRect.right - layerRect.left,
+                        bottom: obstacleRect.bottom - layerRect.top
+                    };
+                    return rectanglesOverlap(nextRect, obstacle, 0);
+                });
+            if (!overlapsQuadrantName) {
+                drag.label.style.left = `${next.left}px`;
+                drag.label.style.top = `${next.top}px`;
+            }
             if (drag.label.classList.contains('actor-label')) {
                 const idSet = new Set(drag.label.dataset.actorIds.split(','));
                 const actor = currentActorsData.find(item => idSet.has(String(item.id)));
@@ -1607,13 +1627,12 @@
 
             groups.forEach(group => {
                 if (group.manualPosition) {
-                    group.placementBounds = getGroupPlacementBounds(group);
                     const clampedManualPosition = clampLabelPosition(
                         group.manualPosition.left,
                         group.manualPosition.top,
                         group.width,
                         group.height,
-                        group.placementBounds
+                        labelBounds
                     );
                     group.rect = {
                         left: clampedManualPosition.left,
@@ -1624,10 +1643,7 @@
                     const overlapsQuadrantLabel = fixedObstacles.some(obstacle =>
                         rectanglesOverlap(group.rect, obstacle, 0)
                     );
-                    const overlapsPlacedLabel = placed.some(other =>
-                        rectanglesOverlap(group.rect, other.rect, gap)
-                    );
-                    if (overlapsQuadrantLabel || overlapsPlacedLabel) {
+                    if (overlapsQuadrantLabel) {
                         group.manualPosition = null;
                     } else {
                         group.label.style.left = `${group.rect.left}px`;
