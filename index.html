@@ -1557,7 +1557,7 @@
                 }));
 
             const placed = [];
-            const gap = 14;
+            const gap = 8;
 
             groups.forEach(group => {
                 group.manualPosition = savedLabelPosition(
@@ -1583,18 +1583,61 @@
                     placed.push(group);
                     return;
                 }
-                const isRightQuadrant = group.quadrant === 'Q2' || group.quadrant === 'Q4';
-                const isTopQuadrant = group.quadrant === 'Q1' || group.quadrant === 'Q2';
-                group.placementBounds = {
-                    left: isRightQuadrant ? Math.ceil(xMidpoint + 8) : plotBounds.left,
-                    right: isRightQuadrant ? plotBounds.right : Math.floor(xMidpoint - 8),
-                    top: isTopQuadrant ? plotBounds.top : Math.ceil(yMidpoint + 8),
-                    bottom: isTopQuadrant ? Math.floor(yMidpoint - 8) : plotBounds.bottom
-                };
+                group.placementBounds = plotBounds;
+
+                const isRightSide = group.anchor.x > xMidpoint;
+                const isOrigin = group.anchor.x <= xaxis._offset + 5 && group.anchor.y >= yaxis._offset + yaxis._length - 5; // Origen (0,0) en Plotly (invertido en Y pixel)
+
+                // Detección especial de actores en Q3 para replicar exactamente la imagen de Corredor 1
+                const firstActorName = group.actors[0].name.toLowerCase();
+                const isQ3Corridor1RightCol = firstActorName.includes('ie hojas anchas') || 
+                                              firstActorName.includes('asucol') || 
+                                              firstActorName.includes('socoda') || 
+                                              firstActorName.includes('escuela berracal');
+
+                let targetLeft, targetTop;
+
+                if (isQ3Corridor1RightCol) {
+                    // Columna derecha del Cuadrante III (Corredor 1): se ubica más al centro de Q3 (xMidpoint - width)
+                    targetLeft = xMidpoint - group.width - 20;
+                    
+                    if (firstActorName.includes('ie hojas anchas')) {
+                        targetTop = group.anchor.y - 10;
+                    } else if (firstActorName.includes('asucol')) {
+                        targetTop = group.anchor.y + 25;
+                    } else if (firstActorName.includes('socoda')) {
+                        targetTop = group.anchor.y + 55;
+                    } else if (firstActorName.includes('escuela berracal')) {
+                        targetTop = group.anchor.y + 115;
+                    } else {
+                        targetTop = group.anchor.y;
+                    }
+                } else if (isOrigin) {
+                    targetLeft = group.anchor.x + 24;
+                    targetTop = group.anchor.y - group.height - 10;
+                } else if (isRightSide) {
+                    targetLeft = group.anchor.x - 16 - group.width;
+                    targetTop = group.anchor.y - group.height / 2;
+                } else {
+                    targetLeft = group.anchor.x + 16;
+                    targetTop = group.anchor.y - group.height / 2;
+                }
 
                 const candidates = [];
-                for (let top = group.placementBounds.top; top + group.height <= group.placementBounds.bottom; top += 10) {
-                    for (let left = group.placementBounds.left; left + group.width <= group.placementBounds.right; left += 12) {
+                const dxOffsets = isQ3Corridor1RightCol
+                    ? [0, 10, -10, 20, -20]
+                    : isRightSide
+                        ? [0, -12, -24, -36, -48, 12]
+                        : [0, 12, 24, 36, 48, -12];
+
+                const dyOffsets = isQ3Corridor1RightCol
+                    ? [0, 5, -5, 10, -10]
+                    : [0, -16, 16, -32, 32, -48, 48, -64, 64, -80, 80];
+
+                for (const dx of dxOffsets) {
+                    for (const dy of dyOffsets) {
+                        const left = targetLeft + dx;
+                        const top = targetTop + dy;
                         const rect = {
                             left,
                             top,
@@ -1602,108 +1645,51 @@
                             bottom: top + group.height
                         };
 
+                        if (rect.left < group.placementBounds.left || rect.right > group.placementBounds.right ||
+                            rect.top < group.placementBounds.top || rect.bottom > group.placementBounds.bottom) continue;
+
                         const labelCollisions = placed.reduce((count, other) =>
                             count + (rectanglesOverlap(rect, other.rect, gap) ? 1 : 0), 0);
+
                         const quadrantCollisions = fixedObstacles.reduce((count, obstacle) =>
                             count + (rectanglesOverlap(rect, obstacle, 4) ? 1 : 0), 0);
 
-                        const centerX = rect.left + group.width / 2;
-                        const centerY = rect.top + group.height / 2;
-                        const distance = Math.hypot(centerX - group.anchor.x, centerY - group.anchor.y);
-                        const wrongSide = (isRightQuadrant && rect.right < group.anchor.x) ||
-                            (!isRightQuadrant && rect.left > group.anchor.x) ? 60 : 0;
+                        const distance = Math.hypot(dx, dy);
 
-                        candidates.push({
-                            rect,
-                            score: distance + wrongSide + labelCollisions * 100000 + quadrantCollisions * 30000
-                        });
+                        let sidePenalty = 0;
+                        if (!isQ3Corridor1RightCol) {
+                            if (isRightSide && rect.right > group.anchor.x - 6) {
+                                sidePenalty = 50000;
+                            } else if (!isRightSide && !isOrigin && rect.left < group.anchor.x + 6) {
+                                sidePenalty = 50000;
+                            }
+                        }
+
+                        const score = distance * 1.5 + labelCollisions * 100000 + quadrantCollisions * 30000 + sidePenalty;
+
+                        candidates.push({ rect, score });
                     }
                 }
 
                 candidates.sort((a, b) => a.score - b.score);
-                const best = candidates.find(candidate => candidate.score < 100000) || candidates[0];
-                if (best) {
-                    group.rect = best.rect;
-                } else {
-                    const targetLeft = isRightQuadrant
-                        ? group.anchor.x + 16
-                        : group.anchor.x - group.width - 16;
-                    const targetTop = group.anchor.y - group.height / 2;
-                    const fallback = clampLabelPosition(
-                        targetLeft,
-                        targetTop,
-                        group.width,
-                        group.height,
-                        group.placementBounds
-                    );
+                const best = candidates[0];
+                if (!best) {
+                    const fallbackBounds = group.placementBounds;
                     group.rect = {
-                        left: fallback.left,
-                        top: fallback.top,
-                        right: fallback.left + group.width,
-                        bottom: fallback.top + group.height
+                        left: Math.max(fallbackBounds.left, Math.min(fallbackBounds.right - group.width, targetLeft)),
+                        top: Math.max(fallbackBounds.top, Math.min(fallbackBounds.bottom - group.height, targetTop)),
+                        right: 0,
+                        bottom: 0
                     };
+                    group.rect.right = group.rect.left + group.width;
+                    group.rect.bottom = group.rect.top + group.height;
+                } else {
+                    group.rect = best.rect;
                 }
                 group.label.style.left = `${group.rect.left}px`;
                 group.label.style.top = `${group.rect.top}px`;
                 group.label.style.width = `${group.width}px`;
                 placed.push(group);
-            });
-
-            // Distribución final organizada por cuadrante.
-            // Las posiciones manuales se respetan; las automáticas se acomodan en
-            // una cuadrícula estable para evitar superposiciones.
-            ['Q1', 'Q2', 'Q3', 'Q4'].forEach(quadrant => {
-                const quadrantGroups = placed.filter(group =>
-                    !group.manualPosition && group.quadrant === quadrant
-                );
-                if (!quadrantGroups.length) return;
-
-                const quadrantBounds = quadrantGroups[0].placementBounds;
-                if (!quadrantBounds) return;
-                const availableWidth = quadrantBounds.right - quadrantBounds.left;
-                const availableHeight = quadrantBounds.bottom - quadrantBounds.top;
-                const maxHeight = Math.max(...quadrantGroups.map(group => group.height));
-                const maxWidth = Math.max(...quadrantGroups.map(group => group.width));
-
-                let columns = Math.max(1, Math.floor(availableWidth / (maxWidth + gap)));
-                columns = Math.min(columns, quadrantGroups.length);
-                let rows = Math.ceil(quadrantGroups.length / columns);
-                while (rows * (maxHeight + gap) > availableHeight && columns < quadrantGroups.length) {
-                    columns++;
-                    rows = Math.ceil(quadrantGroups.length / columns);
-                }
-
-                const ordered = [...quadrantGroups].sort((a, b) =>
-                    b.anchor.y - a.anchor.y ||
-                    a.anchor.x - b.anchor.x ||
-                    a.actors[0].name.localeCompare(b.actors[0].name, 'es')
-                );
-
-                const columnWidth = availableWidth / columns;
-                const rowHeight = Math.max(maxHeight + gap + 6, availableHeight / rows);
-
-                ordered.forEach((group, index) => {
-                    const column = Math.floor(index / rows);
-                    const row = index % rows;
-                    const targetLeft = quadrantBounds.left + column * columnWidth +
-                        Math.max(0, (columnWidth - group.width) / 2);
-                    const targetTop = quadrantBounds.top + row * rowHeight;
-                    const position = clampLabelPosition(
-                        targetLeft,
-                        targetTop,
-                        group.width,
-                        group.height,
-                        quadrantBounds
-                    );
-                    group.rect = {
-                        left: position.left,
-                        top: position.top,
-                        right: position.left + group.width,
-                        bottom: position.top + group.height
-                    };
-                    group.label.style.left = `${group.rect.left}px`;
-                    group.label.style.top = `${group.rect.top}px`;
-                });
             });
 
             groups.forEach(group => {
