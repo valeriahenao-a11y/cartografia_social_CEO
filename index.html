@@ -886,6 +886,8 @@
         };
 
         const CORRIDOR_GOOGLE_SHEET_GIDS = {
+            'Garrido, Berracal, Toldas y Hojas Anchas': '0',
+            'La Laja - La Playa': '0',
             'La Hondita - San José': '2085120598'
         };
 
@@ -2292,63 +2294,86 @@
         function processMactorCsv(csvText) {
             const rows = parseCsvRows(csvText);
             if (rows.length < 3) {
-                throw new Error('La pestaña de La Hondita no contiene una matriz válida.');
+                throw new Error('La pestaña seleccionada no contiene una matriz válida.');
             }
 
-            const headerRow = rows[0];
+            const normalizeName = value => String(value || '')
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .trim()
+                .toLocaleLowerCase();
+
+            let headerRowIndex = -1;
+            let headerRow = null;
+            for (let r = 0; r < Math.min(rows.length, 10); r++) {
+                const textCount = rows[r].filter(value => normalizeName(value) !== '').length;
+                if (textCount >= 3) {
+                    headerRowIndex = r;
+                    headerRow = rows[r];
+                    break;
+                }
+            }
+            if (!headerRow) {
+                throw new Error('La pestaña seleccionada no tiene una fila de encabezados válida.');
+            }
+
+            const influenceColumnIndex = headerRow.length - 1;
+            let dependenceRowIndex = -1;
+            for (let r = rows.length - 1; r > headerRowIndex; r--) {
+                const labels = rows[r].slice(0, 3).map(normalizeName);
+                if (labels.includes('di') || labels.includes('d.i') || labels.includes('dependencia')) {
+                    dependenceRowIndex = r;
+                    break;
+                }
+            }
+            if (dependenceRowIndex === -1) {
+                dependenceRowIndex = rows.length - 1;
+            }
+
+            const dependenceRow = rows[dependenceRowIndex];
             const actorColumns = [];
-            for (let c = 2; c < headerRow.length; c++) {
+            for (let c = 2; c < influenceColumnIndex; c++) {
                 const name = String(headerRow[c] || '').trim();
-                if (name && !['ii', 'di', 'i', 'd.i', 'influencia', 'dependencia'].includes(
-                    name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase()
-                )) {
-                    actorColumns.push({ index: c, name });
-                }
+                if (name) actorColumns.push({ index: c, name });
             }
-
-            let dependenceRow = null;
-            const actors = [];
-            rows.slice(1).forEach((row, index) => {
-                const name = String(row[1] || '').trim();
-                const normalizedName = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase();
-                if (!name) return;
-                if (['di', 'd.i', 'dependencia'].includes(normalizedName)) {
-                    dependenceRow = row;
-                    return;
-                }
-                actors.push({ id: index + 1, name, row });
-            });
-
             if (!actorColumns.length) {
-                throw new Error('La pestaña de La Hondita no tiene encabezados de actores.');
+                throw new Error('La pestaña seleccionada no tiene encabezados de actores.');
             }
 
-            const influenceColumn = headerRow
-                .map((name, index) => ({ name: String(name || '').trim(), index }))
-                .find(column => {
-                    const name = column.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase();
-                    return ['ii', 'i', 'influencia', 'influencia total', 'total influencia'].includes(name);
-                });
+            const actors = [];
+            for (let r = headerRowIndex + 1; r < dependenceRowIndex; r++) {
+                const row = rows[r];
+                let name = null;
+                for (let c = 0; c < 3; c++) {
+                    const candidate = String(row[c] || '').trim();
+                    const normalizedCandidate = normalizeName(candidate);
+                    if (candidate && !['di', 'd.i', 'dependencia', 'li', 'ii', 'i'].includes(normalizedCandidate)) {
+                        name = candidate;
+                        break;
+                    }
+                }
+                if (name) actors.push({ id: actors.length + 1, name, row, rowIndex: r });
+            }
+
+            if (!actors.length) {
+                throw new Error('La pestaña seleccionada no tiene filas de actores.');
+            }
 
             const matchingColumnOccurrences = new Map();
             return actors.map((actor, actorIndex) => {
-                const actorNameKey = actor.name.normalize('NFD')
-                    .replace(/[\u0300-\u036f]/g, '')
-                    .toLocaleLowerCase();
+                const actorNameKey = normalizeName(actor.name);
                 const matchingColumns = actorColumns.filter(column =>
-                    column.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase() === actorNameKey
+                    normalizeName(column.name) === actorNameKey
                 );
                 const occurrence = matchingColumnOccurrences.get(actorNameKey) || 0;
                 matchingColumnOccurrences.set(actorNameKey, occurrence + 1);
-                const matchingColumn = matchingColumns[occurrence]
+                let matchingColumn = matchingColumns[occurrence]
                     || matchingColumns[0]
                     || actorColumns[actorIndex]
                     || null;
 
-                const influenceValue = influenceColumn
-                    ? actor.row[influenceColumn.index]
-                    : null;
-                const dependenceValue = dependenceRow && matchingColumn
+                const influenceValue = actor.row[influenceColumnIndex];
+                const dependenceValue = matchingColumn
                     ? dependenceRow[matchingColumn.index]
                     : null;
 
@@ -2365,7 +2390,7 @@
 
                 if (!Number.isFinite(dependence) && matchingColumn) {
                     dependence = actors.reduce((sum, otherActor) => {
-                        if (otherActor.name === actor.name && otherActor.row === actor.row) return sum;
+                        if (otherActor.rowIndex === actor.rowIndex) return sum;
                         const value = Number.parseFloat(otherActor.row[matchingColumn.index]);
                         return sum + (Number.isFinite(value) ? value : 0);
                     }, 0);
@@ -2406,11 +2431,11 @@
 
             const isExcludedName = value => {
                 const name = normalizeActorName(value);
-                return ['', 'ii', 'di', 'd.i', 'i.i', 'total', 'suma', 'totales'].includes(name);
+                return ['', 'li', 'ii', 'di', 'd.i', 'i.i', 'i', 'total', 'suma', 'totales'].includes(name);
             };
 
             let colActors = [];
-            for (let c = 0; c < headerRow.length; c++) {
+            for (let c = 2; c < headerRow.length - 1; c++) {
                 const val = headerRow[c];
                 if (typeof val !== 'string' || isExcludedName(val)) continue;
                 const cleanVal = val.trim();
@@ -2435,10 +2460,7 @@
                 }
             }
 
-            const influenceHeader = String(headerRow[headerRow.length - 1] || '').trim();
-            const influenceHeaderKey = normalizeActorName(influenceHeader);
-            const hasInfluenceColumn = ['ii', 'i', 'influencia', 'influence', 'total influencia', 'influencia total'].includes(influenceHeaderKey);
-            const influenceColumnIndex = hasInfluenceColumn ? headerRow.length - 1 : -1;
+            const influenceColumnIndex = headerRow.length - 1;
             let dependenceRow = null;
             for (let r = jsonSheet.length - 1; r >= actorHeaderRowIdx + 1; r--) {
                 const row = jsonSheet[r];
@@ -2453,15 +2475,18 @@
             }
 
             const normalizeRowName = actorName => normalizeActorName(actorName);
+            const matchingColumnOccurrences = new Map();
             rowActors.forEach((actor, index) => {
-                if (colActors[index]) {
-                    actor.matchingColumn = colActors[index];
-                } else {
-                    const key = normalizeRowName(actor.name);
-                    actor.matchingColumn = colActors.find(column =>
-                        normalizeRowName(column.name) === key
-                    ) || null;
-                }
+                const key = normalizeRowName(actor.name);
+                const matchingColumns = colActors.filter(column =>
+                    normalizeRowName(column.name) === key
+                );
+                const occurrence = matchingColumnOccurrences.get(key) || 0;
+                matchingColumnOccurrences.set(key, occurrence + 1);
+                actor.matchingColumn = matchingColumns[occurrence]
+                    || matchingColumns[0]
+                    || colActors[index]
+                    || null;
             });
 
             const missingColumns = rowActors
