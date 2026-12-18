@@ -1550,10 +1550,10 @@
 
             const fixedObstacles = Array.from(layer.querySelectorAll('.quadrant-label'))
                 .map(label => ({
-                    left: parseFloat(label.style.left) - 4,
-                    top: parseFloat(label.style.top) - 4,
-                    right: parseFloat(label.style.left) + label.offsetWidth + 4,
-                    bottom: parseFloat(label.style.top) + label.offsetHeight + 4
+                    left: parseFloat(label.style.left) - 10,
+                    top: parseFloat(label.style.top) - 10,
+                    right: parseFloat(label.style.left) + label.offsetWidth + 10,
+                    bottom: parseFloat(label.style.top) + label.offsetHeight + 10
                 }));
 
             const placed = [];
@@ -1620,10 +1620,20 @@
                         right: clampedManualPosition.left + group.width,
                         bottom: clampedManualPosition.top + group.height
                     };
-                    group.label.style.left = `${group.rect.left}px`;
-                    group.label.style.top = `${group.rect.top}px`;
-                    placed.push(group);
-                    return;
+                    const overlapsQuadrantLabel = fixedObstacles.some(obstacle =>
+                        rectanglesOverlap(group.rect, obstacle, 0)
+                    );
+                    const overlapsPlacedLabel = placed.some(other =>
+                        rectanglesOverlap(group.rect, other.rect, gap)
+                    );
+                    if (overlapsQuadrantLabel || overlapsPlacedLabel) {
+                        group.manualPosition = null;
+                    } else {
+                        group.label.style.left = `${group.rect.left}px`;
+                        group.label.style.top = `${group.rect.top}px`;
+                        placed.push(group);
+                        return;
+                    }
                 }
                 const isRightSide = group.anchor.x > xMidpoint;
                 const isOrigin = group.anchor.x <= xaxis._offset + 5 &&
@@ -1671,7 +1681,8 @@
                             count + (rectanglesOverlap(rect, other.rect, gap) ? 1 : 0), 0);
 
                         const quadrantCollisions = fixedObstacles.reduce((count, obstacle) =>
-                            count + (rectanglesOverlap(rect, obstacle, 4) ? 1 : 0), 0);
+                            count + (rectanglesOverlap(rect, obstacle, 0) ? 1 : 0), 0);
+                        if (quadrantCollisions > 0) continue;
 
                         const distance = Math.hypot(dx, dy);
                         const ownPointInsideLabel =
