@@ -1437,16 +1437,16 @@
             connectorSvg.setAttribute('preserveAspectRatio', 'none');
             layer.appendChild(connectorSvg);
 
-            // Habladores Unificados Únicos ubicados exactamente según las imágenes de referencia:
-            // Q1: Arriba a la izquierda de la línea vertical media
-            // Q2: Arriba a la derecha de la línea vertical media
-            // Q3: Abajo de la línea horizontal media, a la izquierda de la línea vertical media
-            // Q4: Abajo de la línea horizontal media, a la derecha de la línea vertical media
+            // Habladores ubicados dentro de su cuadrante correspondiente:
+            // Q1: alta influencia / baja dependencia (arriba a la izquierda)
+            // Q2: alta influencia / alta dependencia (arriba a la derecha)
+            // Q3: baja influencia / baja dependencia (abajo a la izquierda)
+            // Q4: baja influencia / alta dependencia (abajo a la derecha)
             const quadrantSpecs = [
-                { quadrant: 'Q1', isLeft: false, isTop: true },
-                { quadrant: 'Q2', isLeft: true, isTop: true },
-                { quadrant: 'Q3', isLeft: false, isTop: false },
-                { quadrant: 'Q4', isLeft: true, isTop: false }
+                { quadrant: 'Q1', isLeft: true, isTop: true },
+                { quadrant: 'Q2', isLeft: false, isTop: true },
+                { quadrant: 'Q3', isLeft: true, isTop: false },
+                { quadrant: 'Q4', isLeft: false, isTop: false }
             ];
 
             quadrantSpecs.forEach(spec => {
@@ -1485,7 +1485,7 @@
                     // Mantener los nombres visibles en el borde superior interno de cada cuadrante.
                     const targetTop = spec.isTop 
                         ? plotBounds.top + 8 
-                        : yMidpoint - height - 10;
+                        : yMidpoint + 10;
 
                     const position = clampLabelPosition(
                         targetLeft,
@@ -1559,6 +1559,40 @@
             const placed = [];
             const gap = 8;
 
+            function getGroupPlacementBounds(group) {
+                const inset = 10;
+                switch (group.quadrant) {
+                    case 'Q1':
+                        return {
+                            left: plotBounds.left + inset,
+                            right: xMidpoint - inset,
+                            top: plotBounds.top + inset,
+                            bottom: yMidpoint - inset
+                        };
+                    case 'Q2':
+                        return {
+                            left: xMidpoint + inset,
+                            right: plotBounds.right - inset,
+                            top: plotBounds.top + inset,
+                            bottom: yMidpoint - inset
+                        };
+                    case 'Q3':
+                        return {
+                            left: plotBounds.left + inset,
+                            right: xMidpoint - inset,
+                            top: yMidpoint + inset,
+                            bottom: plotBounds.bottom - inset
+                        };
+                    default:
+                        return {
+                            left: xMidpoint + inset,
+                            right: plotBounds.right - inset,
+                            top: yMidpoint + inset,
+                            bottom: plotBounds.bottom - inset
+                        };
+                }
+            }
+
             groups.forEach(group => {
                 group.manualPosition = savedLabelPosition(
                     group.label.dataset.layoutKey,
@@ -1572,11 +1606,19 @@
 
             groups.forEach(group => {
                 if (group.manualPosition) {
+                    group.placementBounds = getGroupPlacementBounds(group);
+                    const clampedManualPosition = clampLabelPosition(
+                        group.manualPosition.left,
+                        group.manualPosition.top,
+                        group.width,
+                        group.height,
+                        group.placementBounds
+                    );
                     group.rect = {
-                        left: group.manualPosition.left,
-                        top: group.manualPosition.top,
-                        right: group.manualPosition.left + group.width,
-                        bottom: group.manualPosition.top + group.height
+                        left: clampedManualPosition.left,
+                        top: clampedManualPosition.top,
+                        right: clampedManualPosition.left + group.width,
+                        bottom: clampedManualPosition.top + group.height
                     };
                     group.label.style.left = `${group.rect.left}px`;
                     group.label.style.top = `${group.rect.top}px`;
@@ -1586,12 +1628,7 @@
                 const isRightSide = group.anchor.x > xMidpoint;
                 const isOrigin = group.anchor.x <= xaxis._offset + 5 &&
                     group.anchor.y >= yaxis._offset + yaxis._length - 5;
-                group.placementBounds = {
-                    left: plotBounds.left,
-                    right: plotBounds.right,
-                    top: plotBounds.top + 12,
-                    bottom: plotBounds.bottom - 12
-                };
+                group.placementBounds = getGroupPlacementBounds(group);
 
                 let targetLeft, targetTop;
                 if (isOrigin) {
